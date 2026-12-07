@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+venv/
+outputs/
+*.csv
+!config/*.csv
+!evaluation/sample_ground_truth.csv

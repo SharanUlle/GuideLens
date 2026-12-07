@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GuideLens | Automated PRISMA 2020 Reporting Checker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#1e1b4b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    mark.evidence-highlight {
+      background-color: #fef08a;
+      color: #0f172a;
+      padding: 2px 4px;
+      border-radius: 4px;
+      border-bottom: 2px solid #eab308;
+      font-weight: 500;
+      scroll-margin-top: 120px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="bg-indigo-600 p-2 rounded-lg shadow-inner">
+          <i data-lucide="scan-search" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <span class="font-bold text-lg tracking-tight">GuideLens</span>
+            <span class="text-xs font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full">PRISMA 2020</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Evidence-Grounded Systematic Review Adherence & Verifier Engine</p>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-3">
+        <button id="btnLoadSample" onclick="loadSavedDemo()" class="inline-flex items-center px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="file-text" class="w-4 h-4 mr-1.5 text-indigo-400"></i>
+          Load Saved Demo
+        </button>
+        <label for="pdfUploadInput" class="cursor-pointer inline-flex items-center px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition">
+          <i data-lucide="upload" class="w-4 h-4 mr-1.5"></i>
+          Upload PDF
+        </label>
+        <input type="file" id="pdfUploadInput" accept="application/pdf" class="hidden" onchange="handlePdfUpload(event)" />
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- Empty / Upload Dropzone State -->
+    <div id="uploadView" class="max-w-3xl mx-auto my-8">
+      <div id="dropZone" class="bg-white border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-8 sm:p-12 text-center transition-all shadow-sm">
+        <div class="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <i data-lucide="file-check-2" class="w-8 h-8"></i>
+        </div>
+        <h1 class="text-2xl font-bold text-slate-900 mb-2">Audit Your Systematic Review Against PRISMA 2020</h1>
+        <p class="text-sm text-slate-600 max-w-xl mx-auto mb-6 leading-relaxed">
+          Upload any systematic review manuscript (PDF). GuideLens extracts structured paragraphs, runs an item-by-item LLM Judge across all 27 PRISMA 2020 criteria, and applies a <strong>programmatic Verifier</strong> to catch hallucinated quotes, vague reporting, and omissions.
+        </p>
+
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <label for="pdfUploadInput" class="w-full sm:w-auto cursor-pointer inline-flex items-center justify-center px-5 py-3 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+            <i data-lucide="upload-cloud" class="w-5 h-5 mr-2"></i>
+            Select Research Paper PDF
+          </label>
+          <button onclick="loadSavedDemo()" class="w-full sm:w-auto inline-flex items-center justify-center px-5 py-3 text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+            <i data-lucide="sparkles" class="w-4 h-4 mr-2 text-indigo-600"></i>
+            Load Saved Demo (no API calls)
+          </button>
+        </div>
+
+        <div class="mt-8 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4 text-left text-xs text-slate-500">
+          <div class="flex items-start space-x-2">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+            <span><strong>Zero Unverified Quotes:</strong> Programmatic substring verifier checks every cited sentence against source text.</span>
+          </div>
+          <div class="flex items-start space-x-2">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"></i>
+            <span><strong>Vague Claim Downgrade:</strong> Generic claims like <em>"a comprehensive search was done"</em> are downgraded to Partly Reported.</span>
+          </div>
+          <div class="flex items-start space-x-2">
+            <i data-lucide="help-circle" class="w-4 h-4 text-purple-600 shrink-0 mt-0.5"></i>
+            <span><strong>Calibrated Uncertainty:</strong> Judge–Verifier disagreements automatically trigger <em>Check Manually</em> flags.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pipeline Progress Bar (Shown during extraction & Gemini verification) -->
+    <div id="pipelineProgressView" class="hidden max-w-3xl mx-auto my-8 bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center space-x-3">
+          <div class="animate-spin rounded-full h-6 w-6 border-2 border-indigo-600 border-t-transparent"></div>
+          <h2 id="pipelineStatusTitle" class="text-base font-semibold text-slate-900">Initializing GuideLens pipeline...</h2>
+        </div>
+        <span id="pipelinePercent" class="text-xs font-mono font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">0%</span>
+      </div>
+      <div class="w-full bg-slate-100 rounded-full h-2.5 mb-6 overflow-hidden">
+        <div id="pipelineProgressBar" class="bg-indigo-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+        <div id="step-1" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
+          <div class="font-semibold">1. PDF Parsing</div>
+          <div class="text-[11px] mt-0.5">PyMuPDF + sections</div>
+        </div>
+        <div id="step-2" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
+          <div class="font-semibold">2. Rules + Retrieval</div>
+          <div class="text-[11px] mt-0.5">Regex + MiniLM</div>
+        </div>
+        <div id="step-3" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
+          <div class="font-semibold">3. LLM Judge</div>
+          <div class="text-[11px] mt-0.5">Gemini (Groq fallback)</div>
+        </div>
+        <div id="step-4" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
+          <div class="font-semibold">4. Code Verifier</div>
+          <div class="text-[11px] mt-0.5">Pure Python, no LLM</div>
+        </div>
+        <div id="step-5" class="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
+          <div class="font-semibold">5. Report</div>
+          <div class="text-[11px] mt-0.5">Highlighted PDF</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error / Alert Notification Box -->
+    <div id="alertBanner" class="hidden mb-6 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl flex items-center justify-between text-sm">
+      <div class="flex items-center space-x-2">
+        <i data-lucide="alert-circle" class="w-5 h-5 text-rose-600 shrink-0"></i>
+        <span id="alertMessage"></span>
+      </div>
+      <button onclick="hideAlert()" class="text-rose-500 hover:text-rose-700 p-1">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <!-- Main Audit Results Workspace -->
+    <div id="resultsView" class="hidden space-y-6">
+
+      <!-- Document Header & Export Actions -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center space-x-2 text-xs text-slate-500 mb-1">
+            <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+              <i data-lucide="file-text" class="w-3.5 h-3.5 mr-1 text-indigo-600"></i>
+              <span id="docPageCount">0 Pages</span>
+            </span>
+            <span>•</span>
+            <span id="docWordCount">0 Words Indexed</span>
+            <span>•</span>
+            <span class="text-emerald-600 font-medium">Verifier Active</span>
+          </div>
+          <h2 id="docTitleDisplay" class="text-base sm:text-lg font-bold text-slate-900 truncate">Uploaded Systematic Review</h2>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <!-- Plain LLM vs GuideLens Toggle -->
+          <div class="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200">
+            <button id="modeGuideLensBtn" onclick="setComparisonMode('guidelens')" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition">
+              GuideLens (Verified)
+            </button>
+            <button id="modePlainLlmBtn" onclick="setComparisonMode('plain')" class="px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition">
+              Plain LLM Baseline
+            </button>
+          </div>
+
+          <a id="btnHighlightedPdf" target="_blank" class="hidden cursor-pointer inline-flex items-center px-3 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition">
+            <i data-lucide="highlighter" class="w-3.5 h-3.5 mr-1.5"></i>
+            Highlighted PDF
+          </a>
+          <button onclick="exportReport('csv')" class="inline-flex items-center px-3 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5 mr-1.5"></i>
+            CSV
+          </button>
+          <button onclick="exportReport('json')" class="inline-flex items-center px-3 py-2 text-xs font-medium rounded-lg bg-slate-900 hover:bg-slate-800 text-white transition">
+            <i data-lucide="code" class="w-3.5 h-3.5 mr-1.5"></i>
+            JSON Report
+          </button>
+        </div>
+      </div>
+
+      <!-- Plain LLM Over-Rating Comparison Banner -->
+      <div id="comparisonBanner" class="bg-indigo-50/80 border border-indigo-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start space-x-3">
+          <div class="p-2 bg-indigo-100 text-indigo-700 rounded-lg shrink-0 mt-0.5">
+            <i data-lucide="shield-alert" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-semibold text-indigo-950" id="bannerHeadline">Verifier Audit Summary: Caught Over-Optimistic Claims</h3>
+            <p class="text-xs text-indigo-800 mt-0.5 leading-relaxed" id="bannerSubtext">
+              Plain-LLM baseline vs. the full GuideLens pipeline on this paper. Differences are not ground truth until validated against hand-labelled data.
+            </p>
+          </div>
+        </div>
+        <div class="shrink-0 text-right">
+          <span class="inline-block text-xs font-mono font-semibold px-2.5 py-1 rounded-md bg-white border border-indigo-200 text-indigo-700" id="bannerDeltaBadge">
+            0 items corrected by Verifier
+          </span>
+        </div>
+      </div>
+
+      <!-- Top KPI Summary Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Adherence Score</div>
+          <div class="mt-1 flex items-baseline space-x-2">
+            <span id="kpiScore" class="text-2xl font-bold text-slate-900">0%</span>
+            <span class="text-xs text-slate-400">/ 27 items</span>
+          </div>
+        </div>
+
+        <button onclick="filterByStatus('Reported')" class="text-left bg-white hover:border-emerald-400 rounded-xl border border-slate-200 p-4 shadow-sm transition">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-emerald-700">Reported</span>
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          </div>
+          <div id="kpiReported" class="mt-1 text-2xl font-bold text-emerald-700">0</div>
+        </button>
+
+        <button onclick="filterByStatus('Partly Reported')" class="text-left bg-white hover:border-amber-400 rounded-xl border border-slate-200 p-4 shadow-sm transition">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-amber-700">Partly Reported</span>
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          </div>
+          <div id="kpiPartly" class="mt-1 text-2xl font-bold text-amber-600">0</div>
+        </button>
+
+        <button onclick="filterByStatus('Not Reported')" class="text-left bg-white hover:border-rose-400 rounded-xl border border-slate-200 p-4 shadow-sm transition">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-rose-700">Not Reported</span>
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+          </div>
+          <div id="kpiNotReported" class="mt-1 text-2xl font-bold text-rose-600">0</div>
+        </button>
+
+        <button onclick="filterByStatus('Check Manually')" class="col-span-2 sm:col-span-1 text-left bg-white hover:border-purple-400 rounded-xl border border-slate-200 p-4 shadow-sm transition">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-purple-700">Check Manually</span>
+            <span class="w-2 h-2 rounded-full bg-purple-500"></span>
+          </div>
+          <div id="kpiManual" class="mt-1 text-2xl font-bold text-purple-700">0</div>
+        </button>
+      </div>
+
+      <!-- Filter & Search Controls -->
+      <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input type="text" id="searchInput" oninput="renderChecklist()" placeholder="Filter by PRISMA item #, topic (e.g. 'Search', 'Bias', 'PROSPERO'), or evidence text..." class="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+        </div>
+
+        <div class="flex items-center space-x-2 overflow-x-auto pb-1 sm:pb-0">
+          <select id="sectionFilter" onchange="renderChecklist()" class="text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="ALL">All 7 PRISMA Sections</option>
+            <option value="Title">1. Title</option>
+            <option value="Abstract">2. Abstract</option>
+            <option value="Introduction">3. Introduction</option>
+            <option value="Methods">4. Methods</option>
+            <option value="Results">5. Results</option>
+            <option value="Discussion">6. Discussion</option>
+            <option value="Other Information">7. Other Information</option>
+          </select>
+
+          <select id="statusFilter" onchange="renderChecklist()" class="text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="ALL">All Verdicts</option>
+            <option value="Reported">Reported</option>
+            <option value="Partly Reported">Partly Reported</option>
+            <option value="Not Reported">Not Reported</option>
+            <option value="Check Manually">Check Manually</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Split Workspace: Left Checklist Accordion + Right Evidence & Manuscript Viewer -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Left Column: PRISMA 2020 27-Item Checklist -->
+        <div class="lg:col-span-7 space-y-4" id="checklistContainer">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Right Column: Sticky Evidence Inspector & Source Manuscript Viewer -->
+        <div class="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col max-h-[calc(100vh-6.5rem)]">
+            <!-- Inspector Header -->
+            <div class="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+              <div class="flex items-center space-x-2">
+                <i data-lucide="microscope" class="w-4 h-4 text-indigo-600"></i>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Evidence & Verifier Inspector</span>
+              </div>
+              <span id="inspectorItemBadge" class="text-xs font-mono font-semibold bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded">Item #1</span>
+            </div>
+
+            <!-- Selected Item Audit Details -->
+            <div id="inspectorDetails" class="p-4 border-b border-slate-200 space-y-3 bg-white shrink-0">
+              <div class="flex items-start justify-between gap-2">
+                <h4 id="inspectorTitle" class="text-sm font-bold text-slate-900">Select any PRISMA item to inspect</h4>
+                <span id="inspectorVerdictPill" class="shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">—</span>
+              </div>
+
+              <p id="inspectorCriteria" class="text-xs text-slate-500 leading-relaxed"></p>
+
+              <!-- Verifier Audit Status Badge -->
+              <div id="verifierAuditBox" class="p-2.5 rounded-lg border text-xs flex items-start space-x-2 bg-slate-50 border-slate-200 text-slate-700">
+                <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                <div>
+                  <div class="font-semibold" id="verifierStatusTitle">Programmatic Verifier Status</div>
+                  <div class="text-[11px] mt-0.5 opacity-90" id="verifierStatusDesc">Click an item on the left to inspect verbatim quote grounding.</div>
+                </div>
+              </div>
+
+              <!-- Judge Reasoning -->
+              <div class="text-xs">
+                <span class="font-semibold text-slate-700">Judge Analysis: </span>
+                <span id="inspectorReasoning" class="text-slate-600">No item selected.</span>
+              </div>
+            </div>
+
+            <!-- Source Manuscript Viewer with Highlighted Quote -->
+            <div class="bg-slate-900 text-slate-300 px-4 py-2 text-[11px] font-mono flex items-center justify-between shrink-0">
+              <span>EXTRACTED MANUSCRIPT TEXT</span>
+              <span id="highlightStatusLabel" class="text-amber-300">Ready</span>
+            </div>
+            <div id="manuscriptViewer" class="p-4 overflow-y-auto custom-scrollbar text-xs sm:text-[13px] leading-relaxed text-slate-700 space-y-3 bg-slate-50/50 flex-1">
+              <!-- Manuscript paragraphs rendered here -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Official 27 PRISMA 2020 Checklist Items
+    const PRISMA_2020_ITEMS = [
+      { id: 1, section: "Title", topic: "Title", criteria: "Identify the report as a systematic review.", vagueTriggers: [] },
+      { id: 2, section: "Abstract", topic: "Abstract", criteria: "See the PRISMA 2020 for Abstracts checklist (structured background, objectives, eligibility, sources, risk of bias, included studies, synthesis, limitations, registration).", vagueTriggers: ["see abstract"] },
+      { id: 3, section: "Introduction", topic: "Rationale", criteria: "Describe the rationale for the review in the context of existing knowledge.", vagueTriggers: [] },
+      { id: 4, section: "Introduction", topic: "Objectives", criteria: "Provide an explicit statement of the objective(s) or question(s) the review addresses (e.g., PICO elements).", vagueTriggers: [] },
+      { id: 5, section: "Methods", topic: "Eligibility criteria", criteria: "Specify the inclusion and exclusion criteria for the review and how studies were grouped for the syntheses.", vagueTriggers: ["relevant studies were included"] },
+      { id: 6, section: "Methods", topic: "Information sources", criteria: "Specify all databases, registers, websites, organisations, reference lists and other sources searched or consulted to identify studies. Specify the date when each source was last searched or consulted.", vagueTriggers: ["major databases", "several databases", "comprehensive search"] },
+      { id: 7, section: "Methods", topic: "Search strategy", criteria: "Present the full search strategies for all databases, registers and websites, including any filters and limits used.", vagueTriggers: ["search terms included", "keywords were used"] },
+      { id: 8, section: "Methods", topic: "Selection process", criteria: "Specify the methods used to decide whether a study met the inclusion criteria of the review, including how many reviewers screened each record and each report retrieved, whether they worked independently, and details of automation tools used.", vagueTriggers: ["screened by authors"] },
+      { id: 9, section: "Methods", topic: "Data collection process", criteria: "Specify the methods used to collect data from reports, including how many reviewers collected data from each report, whether they worked independently, and any processes for obtaining or confirming data from study investigators.", vagueTriggers: ["data were extracted"] },
+      { id: 10, section: "Methods", topic: "Data items", criteria: "List and define all outcomes for which data were sought, and list and define all other variables for which data were sought (e.g., participant and intervention characteristics, funding sources).", vagueTriggers: [] },
+      { id: 11, section: "Methods", topic: "Study risk of bias assessment", criteria: "Specify the methods used to assess risk of bias in the included studies, including details of the tool(s) used, how many reviewers assessed each study and whether they worked independently.", vagueTriggers: ["quality was assessed"] },
+      { id: 12, section: "Methods", topic: "Effect measures", criteria: "Specify for each outcome the effect measure(s) (e.g., risk ratio, mean difference) used in the synthesis or presentation of results.", vagueTriggers: [] },
+      { id: 13, section: "Methods", topic: "Synthesis methods", criteria: "Describe the processes used to decide which studies were eligible for each synthesis, methods required to prepare data, tabulate/display results, synthesize results (e.g., meta-analysis model), explore heterogeneity, and sensitivity analyses.", vagueTriggers: [] },
+      { id: 14, section: "Methods", topic: "Reporting bias assessment", criteria: "Describe any methods used to assess risk of bias due to missing results in a synthesis (arising from reporting biases, e.g., funnel plots or Egger's test).", vagueTriggers: [] },
+      { id: 15, section: "Methods", topic: "Certainty assessment", criteria: "Describe any methods used to assess certainty (or confidence) in the body of evidence for an outcome (e.g., GRADE approach).", vagueTriggers: [] },
+      { id: 16, section: "Results", topic: "Study selection", criteria: "Describe the results of the search and selection process, from the number of records identified in the search to the number of studies included in the review, ideally using a flow diagram, and cite studies that might appear to meet inclusion criteria but were excluded.", vagueTriggers: [] },
+      { id: 17, section: "Results", topic: "Study characteristics", criteria: "Cite each included study and present its characteristics.", vagueTriggers: [] },
+      { id: 18, section: "Results", topic: "Risk of bias in studies", criteria: "Present assessments of risk of bias for each included study.", vagueTriggers: [] },
+      { id: 19, section: "Results", topic: "Results of individual studies", criteria: "For all outcomes, present, for each study: (a) summary statistics for each group and (b) an effect estimate and its precision (e.g., confidence/credible interval).", vagueTriggers: [] },
+      { id: 20, section: "Results", topic: "Results of syntheses", criteria: "For each synthesis, briefly summarise the characteristics and risk of bias among contributing studies, present results of all statistical syntheses conducted (with precision and heterogeneity), and results of investigations of heterogeneity and sensitivity analyses.", vagueTriggers: [] },
+      { id: 21, section: "Results", topic: "Reporting biases", criteria: "Present assessments of risk of bias due to missing results (arising from reporting biases) for each synthesis assessed.", vagueTriggers: [] },
+      { id: 22, section: "Results", topic: "Certainty of evidence", criteria: "Present assessments of certainty (or confidence) in the body of evidence for each outcome assessed.", vagueTriggers: [] },
+      { id: 23, section: "Discussion", topic: "Discussion", criteria: "Provide a general interpretation of the results in the context of other evidence, discuss any limitations of the evidence included in the review, discuss any limitations of the review processes used, and discuss implications of the results for practice, policy, and future research.", vagueTriggers: [] },
+      { id: 24, section: "Other Information", topic: "Registration and protocol", criteria: "Provide registration information for the review, including register name and registration number (e.g., PROSPERO), or state that the review was not registered, and indicate where the review protocol can be accessed.", vagueTriggers: [] },
+      { id: 25, section: "Other Information", topic: "Support", criteria: "Describe sources of financial or non-financial support for the review, and the role of the funders or sponsors in the review.", vagueTriggers: [] },
+      { id: 26, section: "Other Information", topic: "Competing interests", criteria: "Declare any competing interests of review authors.", vagueTriggers: [] },
+      { id: 27, section: "Other Information", topic: "Availability of data, code and other materials", criteria: "Report which of the following are publicly available and where they can be found: template data collection forms, data extracted from included studies, data used for all analyses, analytic code, and any other materials used in the review.", vagueTriggers: [] }
+    ];
+
+    // Global Application State
+    let appState = {
+      docTitle: "",
+      docPages: 0,
+      paragraphs: [],
+      fullText: "",
+      auditResults: [], // Array of 27 audited items
+      selectedItemId: 1,
+      viewMode: "guidelens" // 'guidelens' or 'plain'
+    };
+
+    // Initialize Lucide icons on load
+    document.addEventListener("DOMContentLoaded", () => {
+      lucide.createIcons();
+      setupDragAndDrop();
+    });
+
+    function setupDragAndDrop() {
+      const dropZone = document.getElementById("dropZone");
+      if (!dropZone) return;
+      ["dragenter", "dragover", "dragleave", "drop"].forEach(eventName => {
+        dropZone.addEventListener(eventName, e => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+      });
+      dropZone.addEventListener("dragenter", () => dropZone.classList.add("border-indigo-500", "bg-indigo-50/40"));
+      dropZone.addEventListener("dragleave", () => dropZone.classList.remove("border-indigo-500", "bg-indigo-50/40"));
+      dropZone.addEventListener("drop", e => {
+        dropZone.classList.remove("border-indigo-500", "bg-indigo-50/40");
+        const files = e.dataTransfer.files;
+        if (files && files[0]) {
+          processPdfFile(files[0]);
+        }
+      });
+    }
+
+    function showAlert(msg) {
+      const banner = document.getElementById("alertBanner");
+      document.getElementById("alertMessage").textContent = msg;
+      banner.classList.remove("hidden");
+    }
+
+    function hideAlert() {
+      document.getElementById("alertBanner").classList.add("hidden");
+    }
+
+    function updatePipelineProgress(stepNum, percent, titleText) {
+      document.getElementById("uploadView").classList.add("hidden");
+      document.getElementById("resultsView").classList.add("hidden");
+      document.getElementById("pipelineProgressView").classList.remove("hidden");
+
+      document.getElementById("pipelineStatusTitle").textContent = titleText;
+      document.getElementById("pipelinePercent").textContent = `${percent}%`;
+      document.getElementById("pipelineProgressBar").style.width = `${percent}%`;
+
+      for (let i = 1; i <= 5; i++) {
+        const el = document.getElementById(`step-${i}`);
+        if (i < stepNum) {
+          el.className = "p-2.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800";
+        } else if (i === stepNum) {
+          el.className = "p-2.5 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-400";
+        } else {
+          el.className = "p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-400";
+        }
+      }
+    }
+
+    function handlePdfUpload(event) {
+      const file = event.target.files?.[0];
+      if (file) {
+        processPdfFile(file);
+      }
+    }
+
+    let plainAvailable = true;
+
+    async function processPdfFile(file) {
+      if (file.type !== "application/pdf") { showAlert("Please upload a valid PDF document (.pdf)."); return; }
+      hideAlert();
+      const t0 = Date.now();
+      const tick = setInterval(() => {
+        const sec = Math.round((Date.now() - t0) / 1000);
+        document.getElementById("pipelineStatusTitle").textContent =
+          `Running the GuideLens pipeline on the backend for "${file.name}" (${sec}s elapsed, about 30-60 s)...`;
+      }, 1000);
+      updatePipelineProgress(3, 10, `Running the GuideLens pipeline on the backend for "${file.name}"...`);
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        const resp = await fetch("/audit", { method: "POST", body: form });
+        if (!resp.ok) throw new Error(`Backend error ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+        finishAudit(await resp.json());
+      } catch (err) {
+        console.error(err);
+        document.getElementById("pipelineProgressView").classList.add("hidden");
+        document.getElementById("uploadView").classList.remove("hidden");
+        showAlert(err.message || "Analysis failed. Is the backend running? Try 'Load Saved Demo'.");
+      } finally {
+        clearInterval(tick);
+      }
+    }
+
+    async function loadSavedDemo() {
+      hideAlert();
+      updatePipelineProgress(5, 60, "Loading SAVED real run (no API calls)...");
+      try {
+        const resp = await fetch("/demo");
+        if (!resp.ok) throw new Error(`Backend error ${resp.status}`);
+        finishAudit(await resp.json());
+      } catch (err) {
+        document.getElementById("pipelineProgressView").classList.add("hidden");
+        document.getElementById("uploadView").classList.remove("hidden");
+        showAlert(err.message || "Could not load the saved demo.");
+      }
+    }
+
+    function finishAudit(payload) {
+      appState.docTitle = payload.filename.replace(/\.pdf$/i, "") + (payload.source === "saved" ? "  (SAVED real run, not live)" : payload.source === "cached" ? "  (cached result of an earlier live run)" : "");
+      appState.docPages = payload.pages;
+      appState.paragraphs = payload.paragraphs;
+      appState.fullText = payload.paragraphs.map(p => p.text).join("\n\n");
+      appState.pdfUrl = payload.highlighted_pdf ? `/highlighted/${encodeURIComponent(payload.highlighted_pdf)}`
+                       : (payload.source === "saved" ? "/demo-pdf" : null);
+      plainAvailable = !!payload.plain_llm;
+      appState.auditResults = toUiItems(payload);
+      appState.selectedItemId = 1;
+      appState.viewMode = "guidelens";
+      setComparisonMode("guidelens");
+      const btn = document.getElementById("modePlainLlmBtn");
+      btn.disabled = !plainAvailable;
+      btn.title = plainAvailable ? "" : "Plain-LLM baseline call failed for this run";
+      const pdfBtn = document.getElementById("btnHighlightedPdf");
+      pdfBtn.href = appState.pdfUrl || "#";
+      pdfBtn.classList.toggle("hidden", !appState.pdfUrl);
+      document.getElementById("pipelineProgressView").classList.add("hidden");
+      document.getElementById("resultsView").classList.remove("hidden");
+      renderDashboard();
+      if (!payload.plain_llm && payload.job_id) loadPlainBaseline(payload.job_id);
+    }
+
+    async function loadPlainBaseline(jobId) {
+      const btn = document.getElementById("modePlainLlmBtn");
+      btn.disabled = true; btn.title = "Plain-LLM baseline is still running...";
+      btn.textContent = "Plain LLM Baseline (loading...)";
+      try {
+        const resp = await fetch(`/plain/${jobId}`, { method: "POST" });
+        if (!resp.ok) throw new Error("baseline failed");
+        const plain = {};
+        (await resp.json()).forEach(r => plain[Number(r.item_id)] = r);
+        appState.auditResults.forEach(i => { i.plainLlmVerdict = plain[i.id] ? normalizeVerdict(plain[i.id].final_verdict) : null; });
+        plainAvailable = true; btn.disabled = false; btn.title = "";
+        btn.textContent = "Plain LLM Baseline";
+        renderDashboard();
+      } catch (e) {
+        btn.textContent = "Plain LLM Baseline (unavailable)"; btn.title = "Baseline call failed for this run";
+      }
+    }
+
+    // Map backend ItemAuditResult rows onto the shape the UI renders.
+    function toUiItems(payload) {
+      const gl = {}, pl = {};
+      payload.guidelens.forEach(r => gl[Number(r.item_id)] = r);
+      (payload.plain_llm || []).forEach(r => pl[Number(r.item_id)] = r);
+      return PRISMA_2020_ITEMS.map(item => {
+        const g = gl[item.id];
+        const finalVerdict = normalizeVerdict(g.final_verdict);
+        const judgeVerdict = normalizeVerdict(g.judge_verdict);
+        const quote = (g.evidence_quote || "").replace(/^\s*\[Page \d+\]\s*/, "").trim();  // drop the context-format page tag
+        const why = g.verifier_reason || "";
+        let status, note;
+        if (finalVerdict === "Not Reported") { status = "absent"; note = why || "No supporting evidence located in the manuscript."; }
+        else if (finalVerdict === "Check Manually") { status = "flagged"; note = why || "Escalated for manual review."; }
+        else if (judgeVerdict !== finalVerdict) { status = "downgraded"; note = why || "Verifier downgraded the judge's verdict."; }
+        else { status = "verified"; note = g.quote_verified_in_pdf ? `Quote verified in source PDF text. ${why}` : (why || "Rule-based check."); }
+        const missing = (g.missing_details || []).join("; ");
+        let matched = -1;
+        if (quote.length >= 10) {
+          const target = normalizeForMatch(quote).slice(0, 60);
+          const nq = normalizeForMatch(quote);
+          const find = t => payload.paragraphs.findIndex(p => normalizeForMatch(p.text).includes(t));
+          matched = find(target);
+          if (matched < 0) matched = find(nq.slice(0, 30));      // quote may start mid-line-break
+          if (matched < 0) matched = find(nq.slice(-30));        // or span two chunks: use its tail
+        }
+        return {
+          ...item,
+          judgeVerdict, finalVerdict,
+          plainLlmVerdict: pl[item.id] ? normalizeVerdict(pl[item.id].final_verdict) : null,
+          evidenceQuote: quote,
+          reasoning: [why, missing && `Missing: ${missing}`].filter(Boolean).join(" | ") || "—",
+          verifierStatus: status, verifierNote: note, matchedParaIndex: matched,
+          wasCorrectedByVerifier: judgeVerdict !== finalVerdict
+        };
+      });
+    }
+
+    function normalizeVerdict(v) {
+      if (!v) return "Check Manually";
+      const low = v.toLowerCase().trim();
+      if (low.includes("applicable") && !low.startsWith("not reported")) return "Not Applicable";
+      if (low === "reported") return "Reported";
+      if (low.includes("partly") || low.includes("partial")) return "Partly Reported";
+      if (low.includes("not")) return "Not Reported";
+      return "Check Manually";
+    }
+
+    function normalizeForMatch(str) {
+      return str.toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+    }
+
+    function setComparisonMode(mode) {
+      if (mode === 'plain' && !plainAvailable) { showAlert('The plain-LLM baseline is unavailable for this run.'); return; }
+      appState.viewMode = mode;
+      const glBtn = document.getElementById("modeGuideLensBtn");
+      const plBtn = document.getElementById("modePlainLlmBtn");
+
+      if (mode === "guidelens") {
+        glBtn.className = "px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-indigo-700 shadow-sm transition";
+        plBtn.className = "px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition";
+      } else {
+        plBtn.className = "px-3 py-1.5 text-xs font-semibold rounded-md bg-white text-rose-700 shadow-sm transition";
+        glBtn.className = "px-3 py-1.5 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900 transition";
+      }
+      renderDashboard();
+    }
+
+    function renderDashboard() {
+      document.getElementById("docTitleDisplay").textContent = appState.docTitle;
+      document.getElementById("docPageCount").textContent = `${appState.docPages} Pages`;
+      const wordCount = appState.fullText.split(/\s+/).filter(Boolean).length;
+      document.getElementById("docWordCount").textContent = `${wordCount.toLocaleString()} Words Indexed`;
+
+      const getActiveVerdict = item => appState.viewMode === "guidelens" ? item.finalVerdict : item.plainLlmVerdict;
+
+      const reported = appState.auditResults.filter(i => getActiveVerdict(i) === "Reported").length;
+      const partly = appState.auditResults.filter(i => getActiveVerdict(i) === "Partly Reported").length;
+      const notReported = appState.auditResults.filter(i => getActiveVerdict(i) === "Not Reported").length;
+      const manual = appState.auditResults.filter(i => getActiveVerdict(i) === "Check Manually").length;
+
+      // Score calculation: Reported = 1.0, Partly = 0.5
+      const scorePct = Math.round(((reported + partly * 0.5) / 27) * 100);
+
+      document.getElementById("kpiScore").textContent = `${scorePct}%`;
+      document.getElementById("kpiReported").textContent = reported;
+      document.getElementById("kpiPartly").textContent = partly;
+      document.getElementById("kpiNotReported").textContent = notReported;
+      document.getElementById("kpiManual").textContent = manual;
+
+      // Comparison Banner Stats
+      const plainReported = appState.auditResults.filter(i => i.plainLlmVerdict === "Reported").length;
+      const glReported = appState.auditResults.filter(i => i.finalVerdict === "Reported").length;
+      const overEstimateCount = Math.max(0, plainReported - glReported);
+
+      const banner = document.getElementById("comparisonBanner");
+      const headline = document.getElementById("bannerHeadline");
+      const subtext = document.getElementById("bannerSubtext");
+      const deltaBadge = document.getElementById("bannerDeltaBadge");
+
+      if (appState.viewMode === "guidelens") {
+        banner.className = "bg-indigo-50/80 border border-indigo-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+        headline.textContent = "GuideLens Verified Mode: Evidence-Grounded PRISMA 2020 Audit";
+        subtext.textContent = `A plain LLM prompt marked ${plainReported}/27 items as fully Reported; the full GuideLens pipeline marked ${glReported}/27. Verdicts are model output, not ground truth.`;
+        deltaBadge.textContent = `${overEstimateCount} fewer 'Reported' than plain LLM`;
+      } else {
+        banner.className = "bg-rose-50/80 border border-rose-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+        headline.textContent = "Plain LLM Baseline Mode (Unverified Single-Pass Prompt)";
+        subtext.textContent = "Showing the unverified single-pass LLM verdicts (whole paper, one prompt, no retrieval, no verifier).";
+        deltaBadge.textContent = `+${overEstimateCount} more 'Reported' than GuideLens`;
+      }
+
+      renderChecklist();
+      selectItemForInspection(appState.selectedItemId);
+    }
+
+    function filterByStatus(status) {
+      document.getElementById("statusFilter").value = status;
+      renderChecklist();
+    }
+
+    function renderChecklist() {
+      const container = document.getElementById("checklistContainer");
+      const searchQuery = document.getElementById("searchInput").value.toLowerCase().trim();
+      const secFilter = document.getElementById("sectionFilter").value;
+      const statFilter = document.getElementById("statusFilter").value;
+
+      const filtered = appState.auditResults.filter(item => {
+        const activeVerdict = appState.viewMode === "guidelens" ? item.finalVerdict : item.plainLlmVerdict;
+        if (secFilter !== "ALL" && item.section !== secFilter) return false;
+        if (statFilter !== "ALL" && activeVerdict !== statFilter) return false;
+        if (searchQuery) {
+          const hay = `${item.id} ${item.section} ${item.topic} ${item.criteria} ${item.evidenceQuote} ${item.reasoning}`.toLowerCase();
+          if (!hay.includes(searchQuery)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+            No PRISMA 2020 checklist items match your current filter criteria.
+          </div>`;
+        return;
+      }
+
+      // Group by PRISMA section
+      const sectionsOrder = ["Title", "Abstract", "Introduction", "Methods", "Results", "Discussion", "Other Information"];
+      let html = "";
+
+      sectionsOrder.forEach(secName => {
+        const secItems = filtered.filter(i => i.section === secName);
+        if (secItems.length === 0) return;
+
+        html += `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-700">${secName}</span>
+              <span class="text-[11px] font-medium text-slate-500">${secItems.length} item${secItems.length > 1 ? 's' : ''}</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+        `;
+
+        secItems.forEach(item => {
+          const activeVerdict = appState.viewMode === "guidelens" ? item.finalVerdict : item.plainLlmVerdict;
+          const isSelected = item.id === appState.selectedItemId;
+          const badgeStyle = getVerdictBadgeClasses(activeVerdict);
+
+          html += `
+            <div onclick="selectItemForInspection(${item.id})" class="p-4 cursor-pointer transition hover:bg-slate-50 ${isSelected ? 'bg-indigo-50/50 ring-1 ring-inset ring-indigo-500' : ''}">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start space-x-2.5 min-w-0">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-mono font-bold shrink-0 ${isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}">
+                    ${item.id}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold text-slate-900">${item.topic}</div>
+                    <p class="text-xs text-slate-500 line-clamp-2 mt-0.5">${item.criteria}</p>
+                  </div>
+                </div>
+                <span class="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full ${badgeStyle}">
+                  ${activeVerdict}
+                </span>
+              </div>
+
+              ${item.evidenceQuote ? `
+                <div class="mt-2.5 pl-8">
+                  <div class="text-xs bg-slate-50 border-l-2 border-indigo-400 px-2.5 py-1.5 rounded-r text-slate-700 italic line-clamp-2">
+                    "${escapeHtml(item.evidenceQuote)}"
+                  </div>
+                </div>
+              ` : ''}
+
+              ${appState.viewMode === "guidelens" && item.verifierStatus === "downgraded" ? `
+                <div class="mt-2 pl-8 flex items-center text-[11px] font-medium text-amber-700">
+                  <i data-lucide="shield-alert" class="w-3.5 h-3.5 mr-1 shrink-0"></i>
+                  ${escapeHtml(item.verifierNote)}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        });
+
+        html += `</div></div>`;
+      });
+
+      container.innerHTML = html;
+      lucide.createIcons();
+    }
+
+    function selectItemForInspection(itemId) {
+      appState.selectedItemId = itemId;
+      const item = appState.auditResults.find(i => i.id === itemId);
+      if (!item) return;
+
+      // Re-highlight selected card border without full list rebuild if already rendered
+      renderChecklist();
+
+      const activeVerdict = appState.viewMode === "guidelens" ? item.finalVerdict : item.plainLlmVerdict;
+
+      document.getElementById("inspectorItemBadge").textContent = `PRISMA #${item.id} • ${item.section}`;
+      document.getElementById("inspectorTitle").textContent = item.topic;
+      document.getElementById("inspectorCriteria").textContent = item.criteria;
+      document.getElementById("inspectorReasoning").textContent = item.reasoning;
+
+      const pill = document.getElementById("inspectorVerdictPill");
+      pill.textContent = activeVerdict;
+      pill.className = `shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full ${getVerdictBadgeClasses(activeVerdict)}`;
+
+      // Update Verifier Audit Box
+      const vBox = document.getElementById("verifierAuditBox");
+      const vTitle = document.getElementById("verifierStatusTitle");
+      const vDesc = document.getElementById("verifierStatusDesc");
+
+      if (appState.viewMode === "plain") {
+        vBox.className = "p-2.5 rounded-lg border text-xs flex items-start space-x-2 bg-slate-100 border-slate-300 text-slate-700";
+        vTitle.textContent = "Verifier Bypassed (Plain LLM Mode)";
+        vDesc.textContent = "Switch back to GuideLens (Verified) mode to inspect substring grounding and vagueness checks.";
+      } else if (item.verifierStatus === "verified") {
+        vBox.className = "p-2.5 rounded-lg border text-xs flex items-start space-x-2 bg-emerald-50 border-emerald-200 text-emerald-800";
+        vTitle.textContent = "Quote Verified in Source";
+        vDesc.textContent = item.verifierNote;
+      } else if (item.verifierStatus === "downgraded") {
+        vBox.className = "p-2.5 rounded-lg border text-xs flex items-start space-x-2 bg-amber-50 border-amber-200 text-amber-800";
+        vTitle.textContent = "Verifier Flagged: Vague / Partial Reporting";
+        vDesc.textContent = item.verifierNote;
+      } else if (item.verifierStatus === "flagged") {
+        vBox.className = "p-2.5 rounded-lg border text-xs flex items-start space-x-2 bg-purple-50 border-purple-200 text-purple-800";
+        vTitle.textContent = "Verifier Flagged: Manual Check Required";
+        vDesc.textContent = item.verifierNote;
+      } else {
+        vBox.className = "p-2.5 rounded-lg border text-xs flex items-start space-x-2 bg-rose-50 border-rose-200 text-rose-800";
+        vTitle.textContent = "Confirmed Omission (Not Reported)";
+        vDesc.textContent = item.verifierNote;
+      }
+
+      // Render Manuscript Paragraphs & Highlight Matching Quote
+      renderManuscriptWithHighlight(item);
+      lucide.createIcons();
+    }
+
+    function renderManuscriptWithHighlight(item) {
+      const viewer = document.getElementById("manuscriptViewer");
+      const statusLabel = document.getElementById("highlightStatusLabel");
+
+      let highlightedFound = false;
+      const quote = item.evidenceQuote;
+
+      const parasHtml = appState.paragraphs.map((p, idx) => {
+        let contentHtml = escapeHtml(p.text);
+
+        if (quote && quote.length >= 10 && idx === item.matchedParaIndex) {
+          // Attempt exact case-insensitive substring highlight
+          const escapedQuote = escapeRegExp(escapeHtml(quote));
+          const regex = new RegExp(`(${escapedQuote})`, "i");
+          if (regex.test(contentHtml)) {
+            contentHtml = contentHtml.replace(regex, `<mark id="activeEvidenceMark" class="evidence-highlight">$1</mark>`);
+            highlightedFound = true;
+          } else {
+            // Fallback: highlight entire matched paragraph if line-wrap punctuation differed slightly
+            contentHtml = `<mark id="activeEvidenceMark" class="evidence-highlight">${contentHtml}</mark>`;
+            highlightedFound = true;
+          }
+        }
+
+        return `
+          <div class="p-3 rounded-lg bg-white border ${idx === item.matchedParaIndex ? 'border-amber-400 shadow-sm' : 'border-slate-200/80'}">
+            <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
+              <span>PAGE ${p.page} • ${escapeHtml(p.section.toUpperCase())}</span>
+              <span>¶ ${idx + 1}</span>
+            </div>
+            <p class="text-slate-800">${contentHtml}</p>
+          </div>
+        `;
+      }).join("");
+
+      viewer.innerHTML = parasHtml;
+
+      if (highlightedFound) {
+        statusLabel.textContent = `Evidence Highlighted (Page ${appState.paragraphs[item.matchedParaIndex].page})`;
+        statusLabel.className = "text-emerald-400";
+        setTimeout(() => {
+          const markEl = document.getElementById("activeEvidenceMark");
+          if (markEl) markEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 60);
+      } else {
+        statusLabel.textContent = item.evidenceQuote ? "Quote Unverified in Text" : "No Evidence Quote";
+        statusLabel.className = "text-slate-400";
+      }
+    }
+
+    function getVerdictBadgeClasses(verdict) {
+      switch (verdict) {
+        case "Reported":
+          return "bg-emerald-100 text-emerald-800 border border-emerald-200";
+        case "Partly Reported":
+          return "bg-amber-100 text-amber-800 border border-amber-200";
+        case "Not Reported":
+          return "bg-rose-100 text-rose-800 border border-rose-200";
+        default:
+          return "bg-purple-100 text-purple-800 border border-purple-200";
+      }
+    }
+
+    function exportReport(format) {
+      if (!appState.auditResults.length) return;
+
+      if (format === "json") {
+        const payload = {
+          tool: "GuideLens PRISMA 2020 Automated Checker",
+          document: appState.docTitle,
+          pages: appState.docPages,
+          timestamp: new Date().toISOString(),
+          items: appState.auditResults.map(i => ({
+            prisma_item: i.id,
+            section: i.section,
+            topic: i.topic,
+            verdict: i.finalVerdict,
+            plain_llm_verdict: i.plainLlmVerdict,
+            verifier_status: i.verifierStatus,
+            verifier_note: i.verifierNote,
+            evidence_quote: i.evidenceQuote,
+            reasoning: i.reasoning
+          }))
+        };
+        downloadBlob(JSON.stringify(payload, null, 2), `${slugify(appState.docTitle)}_prisma2020.json`, "application/json");
+      } else {
+        const headers = ["Item #", "Section", "Topic", "GuideLens Verdict", "Plain LLM Verdict", "Verifier Status", "Evidence Quote", "Reasoning"];
+        const rows = appState.auditResults.map(i => [
+          i.id,
+          `"${i.section}"`,
+          `"${i.topic}"`,
+          `"${i.finalVerdict}"`,
+          `"${i.plainLlmVerdict}"`,
+          `"${i.verifierNote.replace(/"/g, '""')}"`,
+          `"${(i.evidenceQuote || "").replace(/"/g, '""')}"`,
+          `"${(i.reasoning || "").replace(/"/g, '""')}"`
+        ].join(","));
+        const csvContent = [headers.join(","), ...rows].join("\n");
+        downloadBlob(csvContent, `${slugify(appState.docTitle)}_prisma2020.csv`, "text/csv;charset=utf-8;");
+      }
+    }
+
+    function downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function slugify(str) {
+      return (str || "review").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeRegExp(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+  </script>
+</body>
+</html>

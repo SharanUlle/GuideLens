@@ -1,0 +1,6 @@
+paper,item_id,true_verdict
+example_paper_1.pdf,1,Reported
+example_paper_1.pdf,2,Partly Reported
+example_paper_1.pdf,6,Reported
+example_paper_1.pdf,14,Not Reported
+example_paper_1.pdf,24,Not Reported
